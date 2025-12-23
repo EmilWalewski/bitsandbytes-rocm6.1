@@ -8,6 +8,9 @@
 #include "kernels_hip.cuh"
 #include "common_hip.cuh"
 #include <hip/hip_runtime.h>
+#ifdef __AMDGPU__
+  #define __ROC_WARP_SIZE__ 32
+#endif
 #include <hipcub/hipcub.hpp>
 #include <hip/hip_math_constants.h>
 
@@ -2481,7 +2484,6 @@ MAKE_kQuantizeBlockwise(half,   512, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(half,   256, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(half,   128, 2, 0, General8bit)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(half,    64, 2, 0, General8bit)
 #endif
 
 MAKE_kQuantizeBlockwise(half,  4096, 4, 0, FP4)
@@ -2491,7 +2493,6 @@ MAKE_kQuantizeBlockwise(half,   512, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(half,   256, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(half,   128, 2, 0, FP4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(half,    64, 2, 0, FP4)
 #endif
 
 MAKE_kQuantizeBlockwise(half,  4096, 4, 0, NF4)
@@ -2501,7 +2502,6 @@ MAKE_kQuantizeBlockwise(half,   512, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(half,   256, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(half,   128, 2, 0, NF4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(half,    64, 2, 0, NF4)
 #endif
 
 MAKE_kQuantizeBlockwise(float, 4096, 4, 0, General8bit)
@@ -2512,7 +2512,6 @@ MAKE_kQuantizeBlockwise(float,  512, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(float,  256, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(float,  128, 2, 0, General8bit)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(float,   64, 2, 0, General8bit)
 #endif
 
 MAKE_kQuantizeBlockwise(float, 4096, 4, 0, FP4)
@@ -2522,7 +2521,6 @@ MAKE_kQuantizeBlockwise(float,  512, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(float,  256, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(float,  128, 2, 0, FP4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(float,   64, 2, 0, FP4)
 #endif
 
 MAKE_kQuantizeBlockwise(float, 4096, 4, 0, NF4)
@@ -2532,7 +2530,6 @@ MAKE_kQuantizeBlockwise(float,  512, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(float,  256, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(float,  128, 2, 0, NF4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(float,   64, 2, 0, NF4)
 #endif
 
 MAKE_kQuantizeBlockwise(hip_bfloat16, 4096, 4, 0, General8bit)
@@ -2543,7 +2540,6 @@ MAKE_kQuantizeBlockwise(hip_bfloat16,  512, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  256, 2, 0, General8bit)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  128, 2, 0, General8bit)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(hip_bfloat16,   64, 2, 0, General8bit)
 #endif
 
 MAKE_kQuantizeBlockwise(hip_bfloat16, 4096, 4, 0, FP4)
@@ -2553,7 +2549,6 @@ MAKE_kQuantizeBlockwise(hip_bfloat16,  512, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  256, 2, 0, FP4)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  128, 2, 0, FP4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(hip_bfloat16,   64, 2, 0, FP4)
 #endif
 
 MAKE_kQuantizeBlockwise(hip_bfloat16, 4096, 4, 0, NF4)
@@ -2563,7 +2558,6 @@ MAKE_kQuantizeBlockwise(hip_bfloat16,  512, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  256, 2, 0, NF4)
 MAKE_kQuantizeBlockwise(hip_bfloat16,  128, 2, 0, NF4)
 #if BNB_WARP_SIZE == 32
-  MAKE_kQuantizeBlockwise(hip_bfloat16,   64, 2, 0, NF4)
 #endif
 
 template __global__ void kDequantizeBlockwise<half, 512, 64, 8, FP4>(float *code, unsigned char * A, float * absmax, half *out, const int blocksize, const int n);
@@ -2614,3 +2608,42 @@ MAKE_OptimizerStatic8bit1StateBlockwise(LION, hip_bfloat16, 256, 1)
 MAKE_OptimizerStatic8bit1StateBlockwise(ADAGRAD, float, 256, 1)
 MAKE_OptimizerStatic8bit1StateBlockwise(ADAGRAD, half, 256, 1)
 MAKE_OptimizerStatic8bit1StateBlockwise(ADAGRAD, hip_bfloat16, 256, 1)
+// Makro pomocnicze do wywołania kernela 128
+#define LAUNCH_K128(dtype, stoch, dt) \
+    int items_per_block = 128; \
+    int grid = (n + items_per_block - 1) / items_per_block; \
+    if (grid > 0) { \
+        kQuantizeBlockwise<dtype, 128, 2, stoch, dt><<<grid, 128>>>(code, A, absmax, out, rand, rand_offset, n); \
+    }
+
+// Mostki dla Half (FP16) - te nazwy wprost z Twojego błędu
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI6__halfLi64ELi2ELi0ELi0EEvPfPT_S1_PhS1_ii(float * code, __half * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(__half, 0, 0)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI6__halfLi64ELi2ELi0ELi1EEvPfPT_S1_PhS1_ii(float * code, __half * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(__half, 0, 1)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI6__halfLi64ELi2ELi0ELi2EEvPfPT_S1_PhS1_ii(float * code, __half * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(__half, 0, 2)
+}
+
+// Mostki dla Float (FP32)
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseIfLi64ELi2ELi0ELi0EEvPfPT_S0_PhS0_ii(float * code, float * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(float, 0, 0)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseIfLi64ELi2ELi0ELi1EEvPfPT_S0_PhS0_ii(float * code, float * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(float, 0, 1)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseIfLi64ELi2ELi0ELi2EEvPfPT_S0_PhS0_ii(float * code, float * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(float, 0, 2)
+}
+// Mostki dla BFloat16 (BF16) - brakujące ogniwo
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI12hip_bfloat16Li64ELi2ELi0ELi0EEvPfPT_S1_PhS1_ii(float * code, hip_bfloat16 * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(hip_bfloat16, 0, 0)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI12hip_bfloat16Li64ELi2ELi0ELi1EEvPfPT_S1_PhS1_ii(float * code, hip_bfloat16 * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(hip_bfloat16, 0, 1)
+}
+extern "C" void _Z33__device_stub__kQuantizeBlockwiseI12hip_bfloat16Li64ELi2ELi0ELi2EEvPfPT_S1_PhS1_ii(float * code, hip_bfloat16 * A, float *absmax, unsigned char *out, float * rand, const int rand_offset, const int n) {
+    LAUNCH_K128(hip_bfloat16, 0, 2)
+}

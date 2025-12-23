@@ -715,7 +715,7 @@ def dequantize_blockwise(
     )
 
 
-def get_4bit_type(typename, device=None, blocksize=64):
+def get_4bit_type(typename, device=None, blocksize=128):
     if device is None:
         device = "cuda"
     data = None
